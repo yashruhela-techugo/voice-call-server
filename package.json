@@ -1,0 +1,26 @@
+{
+  "name": "voice-call-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone 1-to-1 WebRTC Voice Call Server using Socket.IO signaling and shared STUN/TURN credentials",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node scripts/test-voice-call.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase-admin": "^14.7.0",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

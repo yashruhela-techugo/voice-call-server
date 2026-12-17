@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>1-to-1 Voice Call Tester</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 760px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .full { grid-column: 1 / -1; }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    h2 { margin: 0 0 12px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    p.sub { margin: 0; color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+    input {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 14px;
+    }
+    button {
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.green { background: var(--green); }
+    button.red { background: var(--red); }
+    button.amber { background: var(--amber); color: #111827; }
+    button.ghost { background: #334155; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #334155;
+    }
+    .badge.online { background: rgba(16,185,129,0.2); color: #34d399; }
+    .badge.busy { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .user-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+    .user-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .call-box {
+      padding: 16px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .timer { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 8px 0; }
+    .log {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 190px;
+      overflow-y: auto;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .log div { border-bottom: 1px solid rgba(51,65,85,0.35); padding: 2px 0; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card full" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h1>1-to-1 Voice Call Test Client</h1>
+        <p class="sub">Open this page in two tabs (e.g. Alice &amp; Bob) to test real WebRTC audio calling with your .env STUN/TURN servers.</p>
+      </div>
+      <span id="connStatus" class="badge">Disconnected</span>
+    </div>
+
+    <!-- Registration & Online Users -->
+    <div class="card">
+      <h2>1. Your Identity</h2>
+      <div class="row">
+        <input id="userIdInput" placeholder="User ID (e.g. alice)" />
+        <input id="userNameInput" placeholder="Display Name (e.g. Alice)" />
+      </div>
+      <div class="row">
+        <button id="registerBtn">Connect &amp; Register</button>
+      </div>
+
+      <h2 style="margin-top:18px;">2. Online Users</h2>
+      <div id="usersList" class="user-list">
+        <p class="sub">Register to see online users...</p>
+      </div>
+    </div>
+
+    <!-- Active Call Panel -->
+    <div class="card">
+      <h2>3. Voice Call Controls</h2>
+      <div class="call-box">
+        <div id="callStateLabel" style="font-weight:600; font-size:15px;">Idle</div>
+        <div id="callPeerLabel" class="sub" style="margin-top:4px;">No active call</div>
+        <div id="callTimer" class="timer">00:00</div>
+        <div id="iceStateLabel" class="sub">ICE: -</div>
+        <div id="peerMuteLabel" class="sub" style="color:#fbbf24; margin-top:4px;"></div>
+
+        <!-- Incoming Call Actions -->
+        <div id="incomingActions" class="row hidden" style="justify-content:center; margin-top:14px;">
+          <button id="acceptBtn" class="green">Accept</button>
+          <button id="rejectBtn" class="red">Reject</button>
+        </div>
+
+        <!-- Outgoing Ringing Actions -->
+        <div id="ringingActions" class="row hidden" style="justify-content:center; margin-top:14px;">
+          <button id="cancelBtn" class="red">Cancel Call</button>
+        </div>
+
+        <!-- Connected Call Actions -->
+        <div id="activeActions" class="row hidden" style="justify-content:center; margin-top:14px;">
+          <button id="muteBtn" class="amber">Mute Mic</button>
+          <button id="hangupBtn" class="red">Hang Up</button>
+        </div>
+      </div>
+
+      <audio id="remoteAudio" autoplay playsinline></audio>
+    </div>
+
+    <!-- Signaling & WebRTC Logs -->
+    <div class="card full">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h2 style="margin:0;">Signaling &amp; WebRTC Log</h2>
+        <button id="clearLogBtn" class="ghost" style="padding:5px 10px; font-size:12px;">Clear</button>
+      </div>
+      <div id="logBox" class="log"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    let socket = null;
+    let myUser = null;
+    let iceServers = [];
+    let pc = null;
+    let localStream = null;
+    let currentCallId = null;
+    let isMuted = false;
+    let timerInterval = null;
+    let callStartTime = null;
+    let pendingOffer = null;
+    let pendingIceCandidates = [];
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString();
+      const line = document.createElement('div');
+      line.textContent = `[${time}] ${msg}`;
+      $('logBox').appendChild(line);
+      $('logBox').scrollTop = $('logBox').scrollHeight;
+    }
+
+    function setCallUI(state, peerText = '') {
+      $('callStateLabel').textContent = state;
+      $('callPeerLabel').textContent = peerText || 'No active call';
+      $('incomingActions').classList.toggle('hidden', state !== 'Incoming Call');
+      $('ringingActions').classList.toggle('hidden', state !== 'Calling...');
+      $('activeActions').classList.toggle('hidden', state !== 'Connected');
+
+      if (state === 'Idle') {
+        stopTimer();
+        $('callTimer').textContent = '00:00';
+        $('iceStateLabel').textContent = 'ICE: -';
+        $('peerMuteLabel').textContent = '';
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      callStartTime = Date.now();
+      timerInterval = setInterval(() => {
+        const sec = Math.floor((Date.now() - callStartTime) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        $('callTimer').textContent = `${mm}:${ss}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    async function loadIceConfig() {
+      const res = await fetch('/api/webrtc/config');
+      const data = await res.json();
+      iceServers = data.iceServers || [];
+      log(`Loaded ${iceServers.length} ICE server group(s) from .env`);
+    }
+
+    async function ensureMicrophone() {
+      if (localStream) return localStream;
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      log('Microphone stream acquired');
+      return localStream;
+    }
+
+    function createPeerConnection(callId) {
+      pc = new RTCPeerConnection({ iceServers });
+
+      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+
+      pc.ontrack = (event) => {
+        log('Remote audio track received');
+        $('remoteAudio').srcObject = event.streams[0];
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate && socket && currentCallId) {
+          socket.emit('call:ice-candidate', {
+            callId,
+            candidate: event.candidate,
+          });
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (!pc) return;
+        $('iceStateLabel').textContent = `ICE: ${pc.iceConnectionState}`;
+        log(`ICE state -> ${pc.iceConnectionState}`);
+      };
+
+      return pc;
+    }
+
+    function cleanupMedia() {
+      stopTimer();
+      if (pc) {
+        pc.close();
+        pc = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach((t) => t.stop());
+        localStream = null;
+      }
+      $('remoteAudio').srcObject = null;
+      currentCallId = null;
+      pendingOffer = null;
+      pendingIceCandidates = [];
+      isMuted = false;
+      $('muteBtn').textContent = 'Mute Mic';
+      setCallUI('Idle');
+    }
+
+    async function flushIceCandidates() {
+      if (!pc || !pc.remoteDescription) return;
+      while (pendingIceCandidates.length > 0) {
+        const cand = pendingIceCandidates.shift();
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      }
+    }
+
+    $('registerBtn').onclick = async () => {
+      const userId = $('userIdInput').value.trim() || `user_${Math.floor(Math.random() * 900 + 100)}`;
+      const userName = $('userNameInput').value.trim() || userId;
+      $('userIdInput').value = userId;
+      $('userNameInput').value = userName;
+
+      await loadIceConfig();
+
+      if (socket) socket.disconnect();
+      socket = io();
+
+      socket.on('connect', () => {
+        $('connStatus').textContent = `Online (${userId})`;
+        $('connStatus').className = 'badge online';
+        socket.emit('register', { userId, userName }, (res) => {
+          if (res?.ok) {
+            myUser = res.user;
+            log(`Registered as ${myUser.userId} (${myUser.userName})`);
+          } else {
+            log(`Register error: ${res?.error}`);
+          }
+        });
+      });
+
+      socket.on('disconnect', () => {
+        $('connStatus').textContent = 'Disconnected';
+        $('connStatus').className = 'badge';
+        cleanupMedia();
+        log('Socket disconnected');
+      });
+
+      socket.on('users:online', ({ users }) => {
+        const others = users.filter((u) => !myUser || u.userId !== myUser.userId);
+        if (others.length === 0) {
+          $('usersList').innerHTML = '<p class="sub">No other users online yet. Open a second tab!</p>';
+          return;
+        }
+        $('usersList').innerHTML = '';
+        others.forEach((u) => {
+          const item = document.createElement('div');
+          item.className = 'user-item';
+          const statusBadge = u.inCall
+            ? '<span class="badge busy">Busy</span>'
+            : u.online
+              ? '<span class="badge online">Online</span>'
+              : '<span class="badge">Offline</span>';
+          item.innerHTML = `
+            <div>
+              <strong>${u.userName}</strong> <span class="sub">(${u.userId})</span>
+              ${statusBadge}
+            </div>
+          `;
+          const btn = document.createElement('button');
+          btn.textContent = 'Voice Call';
+          btn.disabled = Boolean(currentCallId) || u.inCall || (!u.online && !u.hasFcmToken);
+          btn.onclick = () => startCall(u);
+          item.appendChild(btn);
+          $('usersList').appendChild(item);
+        });
+      });
+
+      socket.on('call:incoming', ({ callId, callerId, callerName }) => {
+        currentCallId = callId;
+        log(`Incoming voice call from ${callerName} (${callerId})`);
+        setCallUI('Incoming Call', `From: ${callerName} (${callerId})`);
+      });
+
+      socket.on('call:accepted', async ({ callId, calleeName }) => {
+        log(`Call ${callId} accepted by ${calleeName}`);
+        setCallUI('Connected', `With: ${calleeName}`);
+        startTimer();
+
+        try {
+          await ensureMicrophone();
+          createPeerConnection(callId);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('call:offer', { callId, sdp: offer });
+          log('Sent SDP Offer');
+        } catch (err) {
+          log(`WebRTC Offer error: ${err.message}`);
+          socket.emit('call:end', { callId, reason: 'media_error' });
+          cleanupMedia();
+        }
+      });
+
+      socket.on('call:offer', async ({ callId, sdp }) => {
+        log('Received SDP Offer');
+        if (!pc) {
+          pendingOffer = { callId, sdp };
+          return;
+        }
+        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        await flushIceCandidates();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('call:answer', { callId, sdp: answer });
+        log('Sent SDP Answer');
+      });
+
+      socket.on('call:answer', async ({ sdp }) => {
+        log('Received SDP Answer');
+        if (!pc) return;
+        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        await flushIceCandidates();
+      });
+
+      socket.on('call:ice-candidate', async ({ candidate }) => {
+        if (!candidate) return;
+        if (!pc || !pc.remoteDescription) {
+          pendingIceCandidates.push(candidate);
+          return;
+        }
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      });
+
+      socket.on('call:peer-mute', ({ muted }) => {
+        $('peerMuteLabel').textContent = muted ? 'Remote user is muted' : '';
+      });
+
+      socket.on('call:rejected', ({ reason }) => {
+        log(`Call rejected (${reason})`);
+        cleanupMedia();
+      });
+
+      socket.on('call:ended', ({ reason, durationSec }) => {
+        log(`Call ended (${reason}${durationSec ? `, ${durationSec}s` : ''})`);
+        cleanupMedia();
+      });
+    };
+
+    async function startCall(target) {
+      try {
+        await ensureMicrophone();
+        socket.emit('call:initiate', { calleeId: target.userId }, (res) => {
+          if (!res?.ok) {
+            log(`Call failed: ${res?.error}`);
+            cleanupMedia();
+            return;
+          }
+          currentCallId = res.callId;
+          log(`Calling ${target.userName} (${target.userId})...`);
+          setCallUI('Calling...', `To: ${target.userName} (${target.userId})`);
+        });
+      } catch (err) {
+        log(`Microphone error: ${err.message}`);
+      }
+    }
+
+    $('acceptBtn').onclick = async () => {
+      if (!currentCallId) return;
+      try {
+        await ensureMicrophone();
+        createPeerConnection(currentCallId);
+        socket.emit('call:accept', { callId: currentCallId }, async (res) => {
+          if (!res?.ok) {
+            log(`Accept error: ${res?.error}`);
+            cleanupMedia();
+            return;
+          }
+          setCallUI('Connected', $('callPeerLabel').textContent);
+          startTimer();
+
+          if (pendingOffer && pendingOffer.callId === currentCallId) {
+            await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer.sdp));
+            pendingOffer = null;
+            await flushIceCandidates();
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            socket.emit('call:answer', { callId: currentCallId, sdp: answer });
+            log('Sent SDP Answer');
+          }
+        });
+      } catch (err) {
+        log(`Microphone error: ${err.message}`);
+        socket.emit('call:reject', { callId: currentCallId, reason: 'media_error' });
+        cleanupMedia();
+      }
+    };
+
+    $('rejectBtn').onclick = () => {
+      if (!currentCallId) return;
+      socket.emit('call:reject', { callId: currentCallId, reason: 'declined' });
+      cleanupMedia();
+    };
+
+    $('cancelBtn').onclick = () => {
+      if (!currentCallId) return;
+      socket.emit('call:cancel', { callId: currentCallId });
+      cleanupMedia();
+    };
+
+    $('muteBtn').onclick = () => {
+      if (!localStream || !currentCallId) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach((t) => {
+        t.enabled = !isMuted;
+      });
+      $('muteBtn').textContent = isMuted ? 'Unmute Mic' : 'Mute Mic';
+      socket.emit('call:toggle-mute', { callId: currentCallId, muted: isMuted });
+      log(isMuted ? 'Microphone muted' : 'Microphone unmuted');
+    };
+
+    $('hangupBtn').onclick = () => {
+      if (!currentCallId) return;
+      socket.emit('call:end', { callId: currentCallId, reason: 'hangup' });
+      cleanupMedia();
+    };
+
+    $('clearLogBtn').onclick = () => {
+      $('logBox').innerHTML = '';
+    };
+  </script>
+</body>
+</html>
